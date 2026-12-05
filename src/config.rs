@@ -1034,18 +1034,14 @@ impl Configs {
         // Re-read immediately before writing so the window in which a
         // concurrent refresh could be lost is microseconds rather than the
         // lifetime of this `Configs`.
-        if let Some(disk) = Self::read_root_config(&self.root_config_path) {
-            // Merge on the typed struct so the field set is checked by the
-            // compiler: a new credential field on `RailwayUser` is picked up
-            // automatically instead of being silently dropped. Everything that
-            // is not a credential (`id`) stays owned by this caller, so
-            // `save_user_id` still works.
-            let merged = RailwayUser {
-                id: self.root_config.user.id.clone(),
-                ..disk.user
-            };
-            to_write["user"] = serde_json::to_value(merged)?;
-        }
+        let disk = Self::read_root_config(&self.root_config_path).unwrap_or_default();
+        // A missing or unreadable config has no credential markers to carry
+        // forward. The in-memory user may already hold hydrated secrets.
+        let merged = RailwayUser {
+            id: self.root_config.user.id.clone(),
+            ..disk.user
+        };
+        to_write["user"] = serde_json::to_value(merged)?;
         self.write_value(&to_write)
     }
 
@@ -1309,6 +1305,17 @@ mod tests {
             Some("access-secret")
         );
         assert_eq!(reloaded.get_refresh_token(), Some("refresh-secret"));
+
+        reloaded.write().unwrap();
+        let raw = std::fs::read_to_string(&path).unwrap();
+        assert!(!raw.contains("access-secret") && !raw.contains("refresh-secret"));
+        assert_eq!(raw.matches(AV_CREDENTIAL_MARKER).count(), 2);
+
+        std::fs::remove_file(&path).unwrap();
+        reloaded.write().unwrap();
+        let raw = std::fs::read_to_string(&path).unwrap();
+        assert!(!raw.contains("access-secret") && !raw.contains("refresh-secret"));
+        assert!(!raw.contains(AV_CREDENTIAL_MARKER));
 
         std::fs::write(
             &path,
