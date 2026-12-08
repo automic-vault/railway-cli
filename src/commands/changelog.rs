@@ -146,9 +146,8 @@ impl From<queries::changelog_entry::ChangelogEntryChangelogEntry> for ChangelogE
 }
 
 pub async fn command(args: Args) -> Result<()> {
-    let configs = Configs::new()?;
     let client = GQLClient::new_public()?;
-    let backboard = configs.get_backboard();
+    let backboard = Configs::public_backboard();
 
     match args.command {
         None => {
