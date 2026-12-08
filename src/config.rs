@@ -584,6 +584,10 @@ impl Configs {
     }
 
     pub fn get_host(&self) -> &'static str {
+        Self::environment_host()
+    }
+
+    fn environment_host() -> &'static str {
         match Self::get_environment_id() {
             Environment::Production => "railway.com",
             Environment::Staging => "railway-staging.com",
@@ -592,10 +596,18 @@ impl Configs {
     }
 
     pub fn get_backboard(&self) -> String {
-        if let Some(url) = &self.backboard_url_override {
-            return url.clone();
-        }
-        format!("https://backboard.{}/graphql/v2", self.get_host())
+        Self::backboard_url(self.backboard_url_override.as_deref())
+    }
+
+    /// Resolve the public API endpoint without loading credentials from custody.
+    pub(crate) fn public_backboard() -> String {
+        Self::backboard_url(Self::backboard_url_override_from_env().as_deref())
+    }
+
+    fn backboard_url(override_url: Option<&str>) -> String {
+        override_url
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("https://backboard.{}/graphql/v2", Self::environment_host()))
     }
 
     /// SSH relay host and non-default port for the current environment.
